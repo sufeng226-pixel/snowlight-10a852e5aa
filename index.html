@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#040610">
+<meta name="robots" content="noindex,nofollow,noarchive,noimageindex,nosnippet">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>星夜来信</title>
+<style>
+*{box-sizing:border-box}
+body,html{margin:0;width:100%;height:100%;overflow:hidden;background:#030610;color:#ffe6b6}
+body{font-family:KaiTi,STKaiti,"Kaiti SC",FangSong,serif}
+#veil{height:100%;display:grid;justify-items:center;align-content:center;background:radial-gradient(ellipse at 50% 40%,#181928 0%,#0a0e1a 45%,#030610 77%,#02030a)}
+#dust{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#dust i{position:absolute;width:2px;height:2px;border-radius:50%;background:currentColor;box-shadow:0 0 7px;animation:glow 3.1s ease-in-out infinite alternate}
+@keyframes glow{from{opacity:.18}to{opacity:.91}}
+#seal{width:142px;height:112px;filter:drop-shadow(0 0 15px #f1bc5d7c)}
+#orbit{transform-origin:center;animation:night 6s linear infinite}
+@keyframes night{to{transform:rotate(360deg)}}
+h1{font-size:clamp(22px,3.6vw,32px);font-weight:400;letter-spacing:.15em;text-align:center;margin:28px 12px 12px}
+#status{color:#e8d4b5;text-align:center;font-size:16px;line-height:1.75;max-width:min(80vw,420px);margin:8px 0;letter-spacing:.065em}
+button{font:inherit;font-size:18px;letter-spacing:.12em;background:#261e1c;border:1px solid #dfbd83;color:#ffebc0;border-radius:30px;padding:11px 23px;margin-top:14px;cursor:pointer}
+#meter{margin-top:12px;height:2px;width:156px;background:#8a725846}
+#bar{height:100%;background:#efce93;box-shadow:0 0 10px #ffc7748c;width:3%;transition:width .35s}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;z-index:3;opacity:0;pointer-events:none}
+iframe.shown{opacity:1;pointer-events:auto}
+@media(prefers-reduced-motion:reduce){#orbit,#dust i{animation:none}}
+</style>
+</head>
+<body>
+<main id="veil">
+<div id="dust" aria-hidden="true"></div>
+<svg id="seal" aria-hidden="true" viewBox="0 0 150 110" fill="none">
+<defs><radialGradient id="light"><stop stop-color="#fff9dd" stop-opacity=".8"/><stop offset="1" stop-color="#ffe195" stop-opacity="0"/></radialGradient></defs>
+<circle cx="75" cy="55" r="33" fill="url(#light)"/>
+<g id="orbit" stroke="#e7c489" stroke-width=".8"><ellipse cx="75" cy="55" rx="67" ry="21" transform="rotate(-23 75 55)"/><ellipse cx="75" cy="55" rx="67" ry="21" transform="rotate(23 75 55)"/><circle cx="75" cy="55" r="45" stroke-dasharray="1 4"/><circle cx="115" cy="23" r="2.2" fill="#fff3cc"/></g>
+<path d="M75 24 78 51 101 55 78 58 75 86 72 58 49 55 72 51Z" fill="#ffedc0"/>
+</svg>
+<h1 id="head">星夜来信</h1>
+<div id="status" role="status">星光正在汇聚</div>
+<div id="meter"><div id="bar"></div></div>
+<button id="again" hidden>重新打开</button>
+</main>
+<script>
+'use strict';
+(()=>{
+ const el=id=>document.getElementById(id);
+ for(let i=0;i<105;i++){const b=document.createElement('i');b.style.cssText='left:'+Math.random()*100+'%;top:'+Math.random()*100+'%;color:'+(i%3?'#ffdfaa':'#acc5ee')+';animation-delay:-'+Math.random()*5+'s;transform:scale('+(.4+Math.random()*.73)+')';el('dust').appendChild(b)}
+ window.addEventListener('hashchange',()=>location.reload())
+ const token=location.hash.slice(1);
+ const fail=(text,retry=false)=>{el('head').textContent=retry?'星光还在路上':'星夜来信';el('status').textContent=text;el('meter').hidden=true;el('again').hidden=!retry;el('again').onclick=()=>location.reload()}
+ if(!/^[A-Za-z0-9_-]{43}$/.test(token)){fail('请打开收到的完整链接，保留 # 后面的内容。');return}
+ if(!window.isSecureContext||!window.crypto?.subtle){fail('请用手机自带浏览器或 Chrome 打开完整链接。');return}
+ let key;
+ const enc=new TextEncoder();
+ const delay=ms=>new Promise(r=>setTimeout(r,ms));
+ const resources=new Map(),pending=new WeakMap()
+ async function part(id){
+  if(!/^(letter|song|p[0-9]{2})$/.test(id))throw Error('invalid asset')
+  for(let attempt=0;attempt<=2;attempt++){
+   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),50000)
+   try{
+    const r=await fetch('./'+id+'.bin',{credentials:'omit',referrerPolicy:'no-referrer',signal:abort.signal})
+    if(!r.ok)throw Error('load')
+    const buf=new Uint8Array(await r.arrayBuffer())
+    if(buf.length<29||r.headers.get('content-type')?.includes('text/html'))throw Error('load')
+    const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.subarray(0,12),additionalData:enc.encode('winter.1/'+id)},key,buf.subarray(12))
+    return raw
+   }catch(e){
+    if(e.name==='OperationError'||attempt===2)throw e
+    await delay(450+attempt*750)
+   }finally{clearTimeout(timer)}
+  }
+ }
+ function asset(id){
+  if(!resources.has(id))resources.set(id,part(id).then(data=>URL.createObjectURL(new Blob([data],{type:id==='song'?'audio/mpeg':'image/webp'}))).catch(e=>{resources.delete(id);throw e}))
+  return resources.get(id)
+ }
+ window.showWinterImage=(node,id,preview)=>{
+  pending.set(node,id);node.removeAttribute('src')
+  const paint=src=>{if(pending.get(node)===id)node.src=src}
+  asset(id).then(paint).catch(()=>paint(preview))
+ }
+ async function start(){
+  const secret=Uint8Array.from(atob(token.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0))
+  key=await crypto.subtle.importKey('raw',secret,'AES-GCM',false,['decrypt'])
+  el('bar').style.width='17%'
+  const letter=JSON.parse(new TextDecoder().decode(await part('letter')))
+  el('bar').style.width='49%'
+  const song=asset('song')
+  letter.start.forEach(id=>asset(id).catch(()=>{}))
+  const url=await song
+  el('bar').style.width='92%'
+  const f=document.createElement('iframe')
+  f.title='星夜来信';f.allow='autoplay; fullscreen';f.referrerPolicy='no-referrer'
+  f.onload=()=>{
+   if(!f.contentDocument?.getElementById('openTree'))return
+   f.className='shown';el('veil').remove()
+  }
+  f.srcdoc=letter.html.replace('__MUSIC_BLOB_5FC301__',url)
+  document.body.append(f)
+ }
+ start().catch(e=>e.name==='OperationError'?fail('请检查完整链接是否复制正确。'):fail('网络连接中断，请重新打开。',true))
+})()
+</script>
+</body>
+</html>
